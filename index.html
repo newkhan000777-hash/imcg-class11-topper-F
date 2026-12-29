@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IMCG HSSC-I — Class 11 Topper Arena</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="bg3d"></canvas>
+
+  <div class="app-shell">
+    <!-- Side / Top Brand Panel -->
+    <aside class="brand-panel">
+      <div class="brand-badge">
+        <div class="brand-crown">✨🎓✨</div>
+        <div class="brand-title">IMCG Class 11</div>
+        <div class="brand-sub">FBISE HSSC-I • Topper Arena</div>
+      </div>
+
+      <div class="side-controls">
+        <button id="btnMusic" class="ctrl-btn active">🎵 <span>Tune</span></button>
+        <button id="btnSfx" class="ctrl-btn active">👏 <span>SFX</span></button>
+        <button id="btnRepeatedSide" class="ctrl-btn gold-edge">🔥 <span>5-Yr</span></button>
+        <button id="btnVaultSide" class="ctrl-btn">❌ <span>Vault</span></button>
+      </div>
+
+      <div class="side-mini">
+        <div class="mini-row"><span>⏱ Time</span><strong id="sideTime">00:00</strong></div>
+        <div class="mini-row ok"><span>✅ Sahi</span><strong id="sideCorrect">0</strong></div>
+        <div class="mini-row bad"><span>❌ Ghalat</span><strong id="sideWrong">0</strong></div>
+        <div class="mini-row gold"><span>⭐ Stars</span><strong id="sideStars">0</strong></div>
+        <div class="mini-row cyan"><span>⚡ XP</span><strong id="sideXp">0</strong></div>
+      </div>
+
+      <div id="rankPill" class="rank-pill">✨ Rising Scholar</div>
+      <button id="btnHomeSide" class="home-pill" hidden>🏠 Dashboard</button>
+    </aside>
+
+    <!-- Main Area -->
+    <main class="main-area">
+      <header class="hud-bar">
+        <div class="hud-pill">⏱ <span id="statTime">00:00</span></div>
+        <div class="hud-pill ok">✅ <span id="statCorrect">0</span></div>
+        <div class="hud-pill bad">❌ <span id="statWrong">0</span></div>
+        <div class="hud-pill gold">⭐ <span id="statStars">0</span></div>
+        <div class="hud-pill cyan">⚡ <span id="statXp">0</span></div>
+        <div class="hud-pill fire">🔥 <span id="statStreak">0</span></div>
+      </header>
+
+      <!-- SCREEN 1: HOME DASHBOARD -->
+      <section id="screenHome" class="screen active">
+        <div class="hero-card">
+          <div class="hero-tag">🎓 FBISE / IMCG HSSC-I SMART PREP</div>
+          <h1>Board Exam Ready — <span class="neon-text">Distinction Target!</span></h1>
+          <p class="hero-sub">
+            Education • Physical Education • Dastoor-e-Hayat • English • Urdu • Islamiyat
+            <br /><span class="gold-text">Complete Nichor Notes + Repeated Past-Paper Bank + Timed Mock Exam</span>
+          </p>
+
+          <div class="mastery-wrap">
+            <div class="mastery-head">
+              <span>Syllabus Mastery Progress</span>
+              <span id="homeMasteryText">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="homeMasteryFill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button id="btnRepeatedTop" class="btn-gold glow-gold">🔥 5-Year Repeated Board Qs</button>
+            <button id="btnMockExam" class="btn-primary glow-btn">⏱ Section-A Mock Exam (20 Qs)</button>
+            <button id="btnOpenSearch" class="btn-secondary">🔍 Search All 6 Books</button>
+            <button id="btnOpenVault" class="btn-secondary">❌ Mistake Vault (<span id="vaultCountHome">0</span>)</button>
+          </div>
+        </div>
+
+        <div class="section-heading">📚 Select Your Subject</div>
+        <div id="subjectGrid" class="subject-grid"></div>
+      </section>
+
+      <!-- SCREEN 2: SUBJECT DETAIL (NICHOR / SHORT-LONG / QUIZ) -->
+      <section id="screenSubject" class="screen">
+        <div class="top-nav-row">
+          <button id="btnBackHome1" class="btn-back">⬅ Back</button>
+          <div id="subjHeaderTitle" class="page-title">Subject</div>
+        </div>
+
+        <div class="tab-bar">
+          <button class="tab-btn active" data-stab="notes">📖 Nichor Notes</button>
+          <button class="tab-btn" data-stab="repeated">🔥 Repeated Short/Long</button>
+          <button class="tab-btn" data-stab="quiz">🎮 Play MCQ Quiz</button>
+        </div>
+
+        <div id="subjContent" class="subj-content"></div>
+      </section>
+
+      <!-- SCREEN 3: 5-YEAR REPEATED VAULT -->
+      <section id="screenRepeated" class="screen">
+        <div class="top-nav-row">
+          <button id="btnBackHome2" class="btn-back">⬅ Back</button>
+          <div class="page-title">🔥 5-Year Repeated Past-Paper Bank</div>
+        </div>
+        <div class="filter-row" id="repFilterRow"></div>
+        <div class="hero-actions" style="justify-content:flex-start;">
+          <button id="btnPlayRepQuiz" class="btn-gold glow-gold small">🎮 Practice Repeated MCQs Quiz</button>
+        </div>
+        <div id="repeatedList" class="card-stack"></div>
+      </section>
+
+      <!-- SCREEN 4: SEARCH ALL 6 BOOKS -->
+      <section id="screenSearch" class="screen">
+        <div class="top-nav-row">
+          <button id="btnBackHome3" class="btn-back">⬅ Back</button>
+          <div class="page-title">🔍 Search Complete Syllabus</div>
+        </div>
+        <input id="globalSearchInput" class="search-input" type="search" placeholder="Search English ya Urdu: Shirk, Posture, Tashbeeh, RICE, Formal, Metaphor..." />
+        <div id="searchResults" class="card-stack"></div>
+      </section>
+
+      <!-- SCREEN 5: QUIZ / MOCK EXAM -->
+      <section id="screenQuiz" class="screen">
+        <div class="play-header">
+          <button id="btnQuitQuiz" class="btn-back small">⬅ Exit</button>
+          <div class="play-meta">
+            <span id="quizTag" class="mode-tag">QUIZ</span>
+            <span id="quizTimer" class="timer-tag" hidden>⏱ 15:00</span>
+          </div>
+          <div id="quizCounter" class="q-counter">1 / 10</div>
+        </div>
+        <div class="progress-track thin">
+          <div id="quizProgressFill" class="progress-fill"></div>
+        </div>
+
+        <div class="play-card">
+          <div class="q-top-row">
+            <span id="quizSubjBadge" class="chip-tag">Subject</span>
+            <span id="quizRepBadge" class="rep-chip" hidden>🔥 REPEATED</span>
+            <button id="btnSpeakQ" class="speak-btn">🔊 Suno</button>
+          </div>
+          <h2 id="quizText" class="q-text">Loading...</h2>
+          <div id="quizOptions" class="options-grid"></div>
+          <div id="quizFeedback" class="feedback-box" hidden></div>
+        </div>
+      </section>
+
+      <!-- SCREEN 6: RESULT SUMMARY -->
+      <section id="screenResult" class="screen">
+        <div class="summary-card">
+          <div id="resRibbon" class="sum-ribbon">COMPLETE!</div>
+          <h2 id="resTitle" class="sum-title">Outstanding!</h2>
+          <div id="resGrade" class="res-grade">Grade A+</div>
+          <div id="resStars" class="sum-stars">⭐⭐⭐</div>
+
+          <div class="sum-stats-grid">
+            <div class="sum-stat ok"><span>✅ Sahi</span><strong id="resOk">0</strong></div>
+            <div class="sum-stat bad"><span>❌ Ghalat</span><strong id="resBad">0</strong></div>
+            <div class="sum-stat cyan"><span>🎯 Score</span><strong id="resPct">0%</strong></div>
+            <div class="sum-stat gold"><span>🔥 Streak</span><strong id="resStreak">0</strong></div>
+            <div class="sum-stat purple"><span>⚡ XP Earned</span><strong id="resXp">+0</strong></div>
+          </div>
+
+          <div id="resNote" class="sum-note"></div>
+
+          <div class="hero-actions">
+            <button id="btnResRetry" class="btn-secondary">🔁 Replay</button>
+            <button id="btnResVault" class="btn-gold">❌ Review Mistakes</button>
+            <button id="btnResHome" class="btn-primary">🏠 Dashboard</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 7: MISTAKE VAULT -->
+      <section id="screenVault" class="screen">
+        <div class="top-nav-row">
+          <button id="btnBackHome4" class="btn-back">⬅ Back</button>
+          <div class="page-title">❌ Weak Points Vault</div>
+        </div>
+        <div id="vaultContainer" class="card-stack"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
