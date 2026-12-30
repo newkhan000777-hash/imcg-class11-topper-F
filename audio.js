@@ -1,4 +1,4 @@
-// IMCG HSSC-I Class 11 — Real Pakistani Urdu Voice Engine + Focus Tune, Clapping & SFX
+// IMCG HSSC-I Class 11 — Clean Pakistani Urdu Speech Engine + Focus Tune, Claps & SFX
 (function () {
   let ctx = null;
   let noiseBuffer = null;
@@ -13,7 +13,6 @@
   let cachedVoices = [];
   let toastEl = null;
 
-  // Soft, calm F-major focus melody
   const MELODY = [
     349.23, 0, 440.00, 523.25, 0, 440.00, 392.00, 0,
     349.23, 0, 523.25, 587.33, 523.25, 0, 440.00, 0,
@@ -31,23 +30,19 @@
     } catch (e) {}
     return cachedVoices;
   }
-
   if ('speechSynthesis' in window) {
     loadVoices();
-    try {
-      window.speechSynthesis.onvoiceschanged = loadVoices;
-    } catch (e) {}
+    try { window.speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
   }
 
   function pickUrduVoice() {
     const voices = loadVoices();
     const urVoices = voices.filter(v => /^ur([-_]|$)/i.test(v.lang || '') || /urdu/i.test(v.name || ''));
     if (!urVoices.length) return null;
-    // Prefer realistic Pakistani neural voices (Microsoft Uzma / Asad on Edge, Google Urdu)
     return (
       urVoices.find(v => /ur[-_]pk/i.test(v.lang) && /uzma|asad|natural|neural|online/i.test(v.name)) ||
       urVoices.find(v => /ur[-_]pk/i.test(v.lang)) ||
-      urVoices.find(v => /natural|neural|google/i.test(v.name)) ||
+      urVoices.find(v => /google/i.test(v.name)) ||
       urVoices[0]
     );
   }
@@ -63,6 +58,53 @@
     );
   }
 
+  // Strip emojis & normalize symbols/honorifics so Urdu TTS pronounces every word cleanly
+  function cleanForUrduSpeech(input) {
+    let t = String(input || '');
+    // Remove emojis & pictographs
+    try { t = t.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' '); } catch (e) {}
+    // Expand Islamic honorific ligatures into full spoken Urdu
+    t = t
+      .replace(/ﷺ/g, ' صلی اللہ علیہ وآلہ وسلم ')
+      .replace(/ؓ/g, ' رضی اللہ عنہ ')
+      .replace(/ؒ/g, ' رحمۃ اللہ علیہ ')
+      .replace(/ؑ/g, ' علیہ السلام ')
+      .replace(/آپ\s*ﷺ/g, ' آپ صلی اللہ علیہ وآلہ وسلم ');
+    // Fix common Urdu ligatures that TTS voices stumble on
+    t = t
+      .replace(/زکوٰۃ/g, 'زکات')
+      .replace(/صلوٰۃ/g, 'صلات')
+      .replace(/حجۃ/g, 'حجت')
+      .replace(/مؤلفۃ/g, 'مؤلفہ')
+      .replace(/مؤکدہ/g, 'موکدہ')
+      .replace(/ۃ/g, 'ت')
+      .replace(/2\.5%/g, ' ڈھائی فیصد ')
+      .replace(/%/g, ' فیصد ');
+    // Replace common acronyms/English words inside Urdu notes
+    t = t
+      .replace(/\bWHO\b/g, 'ڈبلیو ایچ او')
+      .replace(/\bRICE\b/g, 'رائس اصول')
+      .replace(/\bSDG\s*6\b/gi, 'ایس ڈی جی چھ')
+      .replace(/\bCO₂\b/g, 'کاربن ڈائی آکسائیڈ');
+    // Remove redundant English glosses inside brackets e.g. (Curriculum) when reading Urdu
+    t = t.replace(/\(\s*[A-Za-z][A-Za-z0-9\s,&'’\/\-]*\)/g, ' ');
+    // Clean punctuation & separators into smooth pauses
+    t = t
+      .replace(/[|→↔➜•·]/g, ' ، ')
+      .replace(/[\/]/g, ' یا ')
+      .replace(/[\[\]"“”]/g, ' ')
+      .replace(/\s*:\s*/g, ' ، ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return t;
+  }
+
+  function cleanForEnglishSpeech(input) {
+    let t = String(input || '');
+    try { t = t.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' '); } catch (e) {}
+    return t.replace(/[|→↔➜•·]/g, ', ').replace(/\s+/g, ' ').trim();
+  }
+
   function showToast(msg, showStop, autoHideMs) {
     try {
       if (!toastEl) {
@@ -71,7 +113,7 @@
           'position:fixed', 'left:50%', 'bottom:18px', 'transform:translateX(-50%)',
           'z-index:99999', 'display:none', 'align-items:center', 'gap:10px',
           'background:rgba(20,10,48,0.96)', 'color:#fde68a', 'border:1.5px solid #22d3ee',
-          'border-radius:999px', 'padding:8px 14px', 'font-size:0.8rem', 'font-weight:800',
+          'border-radius:999px', 'padding:8px 14px', 'font-size:0.78rem', 'font-weight:800',
           'box-shadow:0 6px 24px rgba(0,0,0,0.55)', 'max-width:92vw', 'text-align:center'
         ].join(';');
         document.body.appendChild(toastEl);
@@ -103,7 +145,7 @@
   function splitChunks(text, maxLen) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     if (!clean) return [];
-    const limit = maxLen || 165;
+    const limit = maxLen || 150;
     const rawParts = clean.split(/([۔؟!\.\?،\n]+)/);
     const sentences = [];
     for (let i = 0; i < rawParts.length; i += 2) {
@@ -117,12 +159,10 @@
         cur = (cur + ' ' + s).trim();
       } else {
         if (cur) chunks.push(cur);
-        if (s.length <= limit) {
-          cur = s;
-        } else {
-          const words = s.split(' ');
+        if (s.length <= limit) { cur = s; }
+        else {
           cur = '';
-          for (const w of words) {
+          for (const w of s.split(' ')) {
             if ((cur + ' ' + w).trim().length <= limit) cur = (cur + ' ' + w).trim();
             else { if (cur) chunks.push(cur); cur = w; }
           }
@@ -139,30 +179,28 @@
       hideToast();
       return;
     }
-    const text = chunks[idx];
     const url = 'https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=' +
-      encodeURIComponent(lang) + '&q=' + encodeURIComponent(text);
-
+      encodeURIComponent(lang) + '&q=' + encodeURIComponent(chunks[idx]);
     try {
       fallbackAudio = new Audio();
       fallbackAudio.referrerPolicy = 'no-referrer';
       fallbackAudio.src = url;
-      fallbackAudio.playbackRate = 0.96;
+      fallbackAudio.playbackRate = lang === 'ur' ? 0.92 : 0.96;
       fallbackAudio.onended = () => {
         if (myToken === stopToken) playFallbackOnline(chunks, lang, myToken, idx + 1);
       };
       fallbackAudio.onerror = () => {
         isSpeaking = false;
-        showToast('💡 Real Urdu voice ke liye ye link Microsoft Edge mein kholein (Uzma/Asad)!', false, 5200);
+        showToast('⚠️ Urdu audio blocked/offline', false, 3500);
       };
-      showToast(lang === 'ur' ? '🔊 Urdu Voice Parh Rahi Hai...' : '🔊 Reading...', true, 0);
+      showToast(lang === 'ur' ? '🔊 Urdu (Online TTS)' : '🔊 English (Online TTS)', true, 0);
       fallbackAudio.play().catch(() => {
         isSpeaking = false;
-        showToast('💡 Real Urdu voice ke liye Microsoft Edge mein kholein!', false, 4800);
+        showToast('⚠️ Audio play nahi ho saka', false, 3200);
       });
     } catch (e) {
       isSpeaking = false;
-      showToast('💡 Real Urdu voice ke liye Microsoft Edge mein kholein!', false, 4800);
+      hideToast();
     }
   }
 
@@ -176,7 +214,7 @@
       const u = new SpeechSynthesisUtterance(chunks[idx]);
       if (voice) u.voice = voice;
       u.lang = (voice && voice.lang) ? voice.lang : lang;
-      u.rate = lang.startsWith('ur') ? 0.92 : 0.95;
+      u.rate = lang.startsWith('ur') ? 0.88 : 0.94;
       u.pitch = 1.0;
       u.onend = () => {
         if (myToken === stopToken) speakNativeChunks(chunks, voice, lang, myToken, idx + 1);
@@ -211,9 +249,7 @@
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
       return ctx;
-    } catch (e) {
-      return null;
-    }
+    } catch (e) { return null; }
   }
 
   function playTone(freq, duration, volume, type, delay) {
@@ -276,8 +312,7 @@
     if (musicTimer || !musicEnabled) return;
     musicTimer = setInterval(() => {
       if (!musicEnabled || !ctx || ctx.state !== 'running') return;
-      // Auto-duck background tune gently when Urdu/English voice is speaking
-      const duck = isSpeaking ? 0.25 : 1.0;
+      const duck = isSpeaking ? 0.2 : 1.0;
       const note = MELODY[noteIndex % MELODY.length];
       if (note > 0) playTone(note, 0.44, 0.022 * duck, 'sine', 0);
       if (noteIndex % 4 === 0) {
@@ -293,11 +328,7 @@
   }
 
   window.GameAudio = {
-    unlock() {
-      ensureContext();
-      loadVoices();
-      if (musicEnabled) startMusicLoop();
-    },
+    unlock() { ensureContext(); loadVoices(); if (musicEnabled) startMusicLoop(); },
     setMusic(on) {
       musicEnabled = !!on;
       if (musicEnabled) { ensureContext(); startMusicLoop(); }
@@ -329,34 +360,31 @@
       for (let i = 0; i < notes.length; i++) playTone(notes[i], durs[i], 0.1, 'triangle', times[i]);
       playClaps(24, 1.85, 1.0);
     },
-    hasRealUrduVoice() {
-      return !!pickUrduVoice();
-    },
+    hasRealUrduVoice() { return !!pickUrduVoice(); },
     speak(text) {
       this.stopSpeak();
-      const cleaned = String(text || '').trim();
-      if (!cleaned) return;
+      const raw = String(text || '').trim();
+      if (!raw) return;
+      const isUrduText = /[\u0600-\u06FF]/.test(raw);
+      const cleaned = isUrduText ? cleanForUrduSpeech(raw) : cleanForEnglishSpeech(raw);
+      const chunks = splitChunks(cleaned, 150);
+      if (!chunks.length) return;
+
       const myToken = stopToken;
       isSpeaking = true;
-
-      const isUrduText = /[\u0600-\u06FF]/.test(cleaned);
-      const chunks = splitChunks(cleaned, 165);
-      if (!chunks.length) { isSpeaking = false; return; }
 
       if (isUrduText) {
         const urVoice = pickUrduVoice();
         if (urVoice) {
-          const shortName = /uzma/i.test(urVoice.name) ? 'Uzma (PK)' : /asad/i.test(urVoice.name) ? 'Asad (PK)' : 'Urdu';
-          showToast(`🔊 ${shortName} Parh Rahi Hai...`, true, 0);
+          showToast(`🔊 ${urVoice.name.slice(0, 26)}`, true, 0);
           speakNativeChunks(chunks, urVoice, 'ur-PK', myToken, 0);
         } else {
-          // Online fallback when device has no local Urdu voice installed
           playFallbackOnline(chunks, 'ur', myToken, 0);
         }
       } else {
         const enVoice = pickEnglishVoice();
         if ('speechSynthesis' in window) {
-          showToast('🔊 Reading English...', true, 0);
+          showToast(`🔊 ${enVoice ? enVoice.name.slice(0, 24) : 'English'}`, true, 0);
           speakNativeChunks(chunks, enVoice, 'en-US', myToken, 0);
         } else {
           playFallbackOnline(chunks, 'en', myToken, 0);
@@ -368,11 +396,7 @@
       isSpeaking = false;
       try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
       try {
-        if (fallbackAudio) {
-          fallbackAudio.pause();
-          fallbackAudio.src = '';
-          fallbackAudio = null;
-        }
+        if (fallbackAudio) { fallbackAudio.pause(); fallbackAudio.src = ''; fallbackAudio = null; }
       } catch (e) {}
       hideToast();
     }
