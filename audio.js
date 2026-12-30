@@ -1,4 +1,4 @@
-// IMCG HSSC-I Class 11 — Calm Focus Tune, Real Clapping, SFX & Voice
+// IMCG HSSC-I Class 11 — Real Pakistani Urdu Voice Engine + Focus Tune, Clapping & SFX
 (function () {
   let ctx = null;
   let noiseBuffer = null;
@@ -7,15 +7,194 @@
   let musicTimer = null;
   let noteIndex = 0;
 
-  // Soft, calm F-major melody for relaxed Class 11 study focus
+  let isSpeaking = false;
+  let stopToken = 0;
+  let fallbackAudio = null;
+  let cachedVoices = [];
+  let toastEl = null;
+
+  // Soft, calm F-major focus melody
   const MELODY = [
     349.23, 0, 440.00, 523.25, 0, 440.00, 392.00, 0,
     349.23, 0, 523.25, 587.33, 523.25, 0, 440.00, 0,
     392.00, 0, 440.00, 523.25, 0, 440.00, 349.23, 0,
     293.66, 349.23, 392.00, 0, 349.23, 0, 0, 0
   ];
-
   const BASS = [174.61, 174.61, 220.00, 196.00, 146.83, 146.83, 196.00, 174.61];
+
+  function loadVoices() {
+    try {
+      if ('speechSynthesis' in window) {
+        const list = window.speechSynthesis.getVoices();
+        if (list && list.length) cachedVoices = list;
+      }
+    } catch (e) {}
+    return cachedVoices;
+  }
+
+  if ('speechSynthesis' in window) {
+    loadVoices();
+    try {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    } catch (e) {}
+  }
+
+  function pickUrduVoice() {
+    const voices = loadVoices();
+    const urVoices = voices.filter(v => /^ur([-_]|$)/i.test(v.lang || '') || /urdu/i.test(v.name || ''));
+    if (!urVoices.length) return null;
+    // Prefer realistic Pakistani neural voices (Microsoft Uzma / Asad on Edge, Google Urdu)
+    return (
+      urVoices.find(v => /ur[-_]pk/i.test(v.lang) && /uzma|asad|natural|neural|online/i.test(v.name)) ||
+      urVoices.find(v => /ur[-_]pk/i.test(v.lang)) ||
+      urVoices.find(v => /natural|neural|google/i.test(v.name)) ||
+      urVoices[0]
+    );
+  }
+
+  function pickEnglishVoice() {
+    const voices = loadVoices();
+    const enVoices = voices.filter(v => /^en([-_]|$)/i.test(v.lang || ''));
+    if (!enVoices.length) return null;
+    return (
+      enVoices.find(v => /en[-_](us|gb)/i.test(v.lang) && /natural|neural|google|aria|guy|libby/i.test(v.name)) ||
+      enVoices.find(v => /en[-_]us/i.test(v.lang)) ||
+      enVoices[0]
+    );
+  }
+
+  function showToast(msg, showStop, autoHideMs) {
+    try {
+      if (!toastEl) {
+        toastEl = document.createElement('div');
+        toastEl.style.cssText = [
+          'position:fixed', 'left:50%', 'bottom:18px', 'transform:translateX(-50%)',
+          'z-index:99999', 'display:none', 'align-items:center', 'gap:10px',
+          'background:rgba(20,10,48,0.96)', 'color:#fde68a', 'border:1.5px solid #22d3ee',
+          'border-radius:999px', 'padding:8px 14px', 'font-size:0.8rem', 'font-weight:800',
+          'box-shadow:0 6px 24px rgba(0,0,0,0.55)', 'max-width:92vw', 'text-align:center'
+        ].join(';');
+        document.body.appendChild(toastEl);
+      }
+      toastEl.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = msg;
+      toastEl.appendChild(span);
+      if (showStop) {
+        const btn = document.createElement('button');
+        btn.textContent = '⏹ Stop';
+        btn.style.cssText = 'border:1px solid #fb7185;background:rgba(251,113,133,0.22);color:#fff;border-radius:999px;padding:3px 9px;font-size:0.74rem;font-weight:800;cursor:pointer;';
+        btn.onclick = () => window.GameAudio.stopSpeak();
+        toastEl.appendChild(btn);
+      }
+      toastEl.style.display = 'flex';
+      if (toastEl._timer) clearTimeout(toastEl._timer);
+      if (autoHideMs) {
+        toastEl._timer = setTimeout(() => { if (toastEl) toastEl.style.display = 'none'; }, autoHideMs);
+      }
+    } catch (e) {}
+  }
+
+  function hideToast() {
+    if (toastEl && toastEl._timer) clearTimeout(toastEl._timer);
+    if (toastEl) toastEl.style.display = 'none';
+  }
+
+  function splitChunks(text, maxLen) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const limit = maxLen || 165;
+    const rawParts = clean.split(/([۔؟!\.\?،\n]+)/);
+    const sentences = [];
+    for (let i = 0; i < rawParts.length; i += 2) {
+      const part = ((rawParts[i] || '') + (rawParts[i + 1] || '')).trim();
+      if (part) sentences.push(part);
+    }
+    const chunks = [];
+    let cur = '';
+    for (const s of sentences) {
+      if ((cur + ' ' + s).trim().length <= limit) {
+        cur = (cur + ' ' + s).trim();
+      } else {
+        if (cur) chunks.push(cur);
+        if (s.length <= limit) {
+          cur = s;
+        } else {
+          const words = s.split(' ');
+          cur = '';
+          for (const w of words) {
+            if ((cur + ' ' + w).trim().length <= limit) cur = (cur + ' ' + w).trim();
+            else { if (cur) chunks.push(cur); cur = w; }
+          }
+        }
+      }
+    }
+    if (cur) chunks.push(cur);
+    return chunks;
+  }
+
+  function playFallbackOnline(chunks, lang, myToken, idx) {
+    if (myToken !== stopToken || idx >= chunks.length) {
+      isSpeaking = false;
+      hideToast();
+      return;
+    }
+    const text = chunks[idx];
+    const url = 'https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=' +
+      encodeURIComponent(lang) + '&q=' + encodeURIComponent(text);
+
+    try {
+      fallbackAudio = new Audio();
+      fallbackAudio.referrerPolicy = 'no-referrer';
+      fallbackAudio.src = url;
+      fallbackAudio.playbackRate = 0.96;
+      fallbackAudio.onended = () => {
+        if (myToken === stopToken) playFallbackOnline(chunks, lang, myToken, idx + 1);
+      };
+      fallbackAudio.onerror = () => {
+        isSpeaking = false;
+        showToast('💡 Real Urdu voice ke liye ye link Microsoft Edge mein kholein (Uzma/Asad)!', false, 5200);
+      };
+      showToast(lang === 'ur' ? '🔊 Urdu Voice Parh Rahi Hai...' : '🔊 Reading...', true, 0);
+      fallbackAudio.play().catch(() => {
+        isSpeaking = false;
+        showToast('💡 Real Urdu voice ke liye Microsoft Edge mein kholein!', false, 4800);
+      });
+    } catch (e) {
+      isSpeaking = false;
+      showToast('💡 Real Urdu voice ke liye Microsoft Edge mein kholein!', false, 4800);
+    }
+  }
+
+  function speakNativeChunks(chunks, voice, lang, myToken, idx) {
+    if (myToken !== stopToken || idx >= chunks.length) {
+      isSpeaking = false;
+      hideToast();
+      return;
+    }
+    try {
+      const u = new SpeechSynthesisUtterance(chunks[idx]);
+      if (voice) u.voice = voice;
+      u.lang = (voice && voice.lang) ? voice.lang : lang;
+      u.rate = lang.startsWith('ur') ? 0.92 : 0.95;
+      u.pitch = 1.0;
+      u.onend = () => {
+        if (myToken === stopToken) speakNativeChunks(chunks, voice, lang, myToken, idx + 1);
+      };
+      u.onerror = () => {
+        if (myToken === stopToken && lang.startsWith('ur')) {
+          playFallbackOnline(chunks, 'ur', myToken, idx);
+        } else {
+          isSpeaking = false;
+          hideToast();
+        }
+      };
+      window.speechSynthesis.speak(u);
+    } catch (e) {
+      if (lang.startsWith('ur')) playFallbackOnline(chunks, 'ur', myToken, idx);
+      else { isSpeaking = false; hideToast(); }
+    }
+  }
 
   function ensureContext() {
     try {
@@ -97,26 +276,26 @@
     if (musicTimer || !musicEnabled) return;
     musicTimer = setInterval(() => {
       if (!musicEnabled || !ctx || ctx.state !== 'running') return;
+      // Auto-duck background tune gently when Urdu/English voice is speaking
+      const duck = isSpeaking ? 0.25 : 1.0;
       const note = MELODY[noteIndex % MELODY.length];
-      if (note > 0) playTone(note, 0.44, 0.022, 'sine', 0);
+      if (note > 0) playTone(note, 0.44, 0.022 * duck, 'sine', 0);
       if (noteIndex % 4 === 0) {
         const bassNote = BASS[Math.floor(noteIndex / 4) % BASS.length];
-        playTone(bassNote, 0.82, 0.014, 'triangle', 0);
+        playTone(bassNote, 0.82, 0.014 * duck, 'triangle', 0);
       }
       noteIndex++;
     }, 390);
   }
 
   function stopMusicLoop() {
-    if (musicTimer) {
-      clearInterval(musicTimer);
-      musicTimer = null;
-    }
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
   }
 
   window.GameAudio = {
     unlock() {
       ensureContext();
+      loadVoices();
       if (musicEnabled) startMusicLoop();
     },
     setMusic(on) {
@@ -150,18 +329,52 @@
       for (let i = 0; i < notes.length; i++) playTone(notes[i], durs[i], 0.1, 'triangle', times[i]);
       playClaps(24, 1.85, 1.0);
     },
+    hasRealUrduVoice() {
+      return !!pickUrduVoice();
+    },
     speak(text) {
-      try {
-        if (!('speechSynthesis' in window) || !text) return;
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = /[\u0600-\u06FF]/.test(text) ? 'ur-PK' : 'en-US';
-        u.rate = 0.9;
-        window.speechSynthesis.speak(u);
-      } catch (e) {}
+      this.stopSpeak();
+      const cleaned = String(text || '').trim();
+      if (!cleaned) return;
+      const myToken = stopToken;
+      isSpeaking = true;
+
+      const isUrduText = /[\u0600-\u06FF]/.test(cleaned);
+      const chunks = splitChunks(cleaned, 165);
+      if (!chunks.length) { isSpeaking = false; return; }
+
+      if (isUrduText) {
+        const urVoice = pickUrduVoice();
+        if (urVoice) {
+          const shortName = /uzma/i.test(urVoice.name) ? 'Uzma (PK)' : /asad/i.test(urVoice.name) ? 'Asad (PK)' : 'Urdu';
+          showToast(`🔊 ${shortName} Parh Rahi Hai...`, true, 0);
+          speakNativeChunks(chunks, urVoice, 'ur-PK', myToken, 0);
+        } else {
+          // Online fallback when device has no local Urdu voice installed
+          playFallbackOnline(chunks, 'ur', myToken, 0);
+        }
+      } else {
+        const enVoice = pickEnglishVoice();
+        if ('speechSynthesis' in window) {
+          showToast('🔊 Reading English...', true, 0);
+          speakNativeChunks(chunks, enVoice, 'en-US', myToken, 0);
+        } else {
+          playFallbackOnline(chunks, 'en', myToken, 0);
+        }
+      }
     },
     stopSpeak() {
+      stopToken++;
+      isSpeaking = false;
       try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+      try {
+        if (fallbackAudio) {
+          fallbackAudio.pause();
+          fallbackAudio.src = '';
+          fallbackAudio = null;
+        }
+      } catch (e) {}
+      hideToast();
     }
   };
 })();
